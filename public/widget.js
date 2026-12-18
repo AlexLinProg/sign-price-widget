@@ -34,11 +34,18 @@
       throw new Error('«' + light.name + '» не делаем для материала «' + material.name + '»');
     }
 
+    var parts = [material, light];
+    (order.extras || []).forEach(function (id) {
+      var extra = findById(prices.extras || [], id);
+      if (!extra) throw new Error('Нет такой услуги: ' + id);
+      if (parts.indexOf(extra) === -1) parts.push(extra);
+    });
+
     var area = w * h;
     var billed = Math.max(area, Math.round(prices.min_area * 10000));
     var lo = 0;
     var hi = 0;
-    [material, light].forEach(function (p) {
+    parts.forEach(function (p) {
       var m2 = p.per_m2 || [0, 0];
       var fx = p.fixed || [0, 0];
       lo += m2[0] * billed + fx[0] * 10000;
