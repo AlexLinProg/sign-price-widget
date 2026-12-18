@@ -8,6 +8,12 @@
     return null;
   }
 
+  // У подсветки может быть список материалов, с которыми она вообще делается.
+  // Нет списка - подходит ко всем.
+  function lightFits(light, materialId) {
+    return !light.materials || light.materials.indexOf(materialId) !== -1;
+  }
+
   // Считаем в целых числах: площадь в см², ставки в рублях за м².
   // Так JS и сервер на питоне получают одну и ту же цену до рубля.
   function calcRange(prices, order) {
@@ -24,6 +30,9 @@
     if (!material) throw new Error('Не выбран материал');
     var light = findById(prices.lighting, order.lighting || 'none');
     if (!light) throw new Error('Не выбрана подсветка');
+    if (!lightFits(light, material.id)) {
+      throw new Error('«' + light.name + '» не делаем для материала «' + material.name + '»');
+    }
 
     var area = w * h;
     var billed = Math.max(area, Math.round(prices.min_area * 10000));
@@ -45,5 +54,5 @@
     };
   }
 
-  root.SignCalc = { calcRange: calcRange };
+  root.SignCalc = { calcRange: calcRange, lightFits: lightFits };
 })(typeof window !== 'undefined' ? window : globalThis);
