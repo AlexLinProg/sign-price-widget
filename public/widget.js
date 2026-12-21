@@ -62,4 +62,85 @@
   }
 
   root.SignCalc = { calcRange: calcRange, lightFits: lightFits };
+
+  // Дальше только интерфейс. В тестах документа нет, там нужен один расчёт.
+  if (typeof document === 'undefined') return;
+
+  var script = document.currentScript;
+  var base = script && script.src ? script.src.replace(/[^/]*$/, '') : '';
+
+  function el(tag, attrs, children) {
+    var node = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      if (k === 'text') node.textContent = attrs[k];
+      else node.setAttribute(k, attrs[k]);
+    });
+    (children || []).forEach(function (c) { if (c) node.appendChild(c); });
+    return node;
+  }
+
+  function money(n) {
+    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  }
+
+  function field(label, input) {
+    return el('label', { 'class': 'sc-field' }, [el('span', { text: label }), input]);
+  }
+
+  function select(name, items) {
+    return el('select', { name: name }, items.map(function (it) {
+      return el('option', { value: it.id, text: it.name });
+    }));
+  }
+
+  function build(host, prices) {
+    var lim = prices.size_cm;
+    var width = el('input', { type: 'number', name: 'width', min: lim.min, max: lim.max, step: 1, value: 120 });
+    var height = el('input', { type: 'number', name: 'height', min: lim.min, max: lim.max, step: 1, value: 60 });
+    var material = select('material', prices.materials);
+    var lighting = select('lighting', prices.lighting);
+    var price = el('div', { 'class': 'sc-price' });
+
+    var form = el('form', { 'class': 'sc' }, [
+      el('div', { 'class': 'sc-title', text: 'Сколько будет стоить вывеска' }),
+      field('Ширина, см', width),
+      field('Высота, см', height),
+      field('Материал', material),
+      field('Подсветка', lighting),
+      price
+    ]);
+
+    function update() {
+      var order = {
+        width: Number(width.value),
+        height: Number(height.value),
+        material: material.value,
+        lighting: lighting.value
+      };
+      try {
+        var r = calcRange(prices, order);
+        price.textContent = 'от ' + money(r.min) + ' до ' + money(r.max) + ' ' + prices.currency;
+      } catch (e) {
+        price.textContent = e.message;
+      }
+    }
+
+    form.addEventListener('input', update);
+    form.addEventListener('submit', function (e) { e.preventDefault(); });
+    host.appendChild(form);
+    update();
+  }
+
+  var host = el('div');
+  script.parentNode.insertBefore(host, script.nextSibling);
+
+  fetch(script.getAttribute('data-prices') || base + 'prices.json')
+    .then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    })
+    .then(function (prices) { build(host, prices); })
+    .catch(function () {
+      host.textContent = 'Не получилось загрузить прайс, попробуйте обновить страницу';
+    });
 })(typeof window !== 'undefined' ? window : globalThis);
