@@ -69,6 +69,30 @@
   var script = document.currentScript;
   var base = script && script.src ? script.src.replace(/[^/]*$/, '') : '';
 
+  var CSS = [
+    ':host { all: initial; display: block; }',
+    '.sc { --accent: #e4572e; display: grid; gap: 12px; max-width: 420px; padding: 20px;',
+    '  font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #222;',
+    '  background: #fff; border: 1px solid #ddd; border-radius: 12px; box-sizing: border-box; }',
+    '.sc *, .sc *::before, .sc *::after { box-sizing: border-box; }',
+    '.sc-title { font-size: 18px; font-weight: 600; }',
+    '.sc-size { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }',
+    '.sc-field { display: grid; gap: 4px; font-size: 13px; color: #555; }',
+    '.sc input, .sc select, .sc textarea { font: inherit; color: #222; width: 100%; padding: 8px 10px;',
+    '  border: 1px solid #ccc; border-radius: 8px; background: #fff; }',
+    '.sc input:focus, .sc select:focus, .sc textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }',
+    '.sc-extras { display: grid; gap: 6px; }',
+    '.sc-check { display: flex; gap: 8px; align-items: center; font-size: 14px; cursor: pointer; }',
+    '.sc-check input { width: auto; margin: 0; accent-color: var(--accent); }',
+    '.sc-price { padding: 12px; border-radius: 8px; background: #f6f6f6; }',
+    '.sc-price b { display: block; font-size: 22px; }',
+    '.sc-price small { color: #777; }',
+    '.sc-price.sc-bad b { font-size: 15px; color: #b00020; }',
+    '.sc button { font: inherit; font-weight: 600; padding: 10px 14px; border: 0; border-radius: 8px;',
+    '  background: var(--accent); color: #fff; cursor: pointer; }',
+    '.sc button:disabled { opacity: .6; cursor: default; }'
+  ].join('\n');
+
   function el(tag, attrs, children) {
     var node = document.createElement(tag);
     Object.keys(attrs || {}).forEach(function (k) {
@@ -93,7 +117,7 @@
     }));
   }
 
-  function build(host, prices) {
+  function build(root, prices) {
     var lim = prices.size_cm;
     var width = el('input', { type: 'number', name: 'width', min: lim.min, max: lim.max, step: 1, value: 120 });
     var height = el('input', { type: 'number', name: 'height', min: lim.min, max: lim.max, step: 1, value: 60 });
@@ -106,8 +130,7 @@
 
     var form = el('form', { 'class': 'sc' }, [
       el('div', { 'class': 'sc-title', text: 'Сколько будет стоить вывеска' }),
-      field('Ширина, см', width),
-      field('Высота, см', height),
+      el('div', { 'class': 'sc-size' }, [field('Ширина, см', width), field('Высота, см', height)]),
       field('Материал', material),
       field('Подсветка', lighting),
       extras.length ? el('div', { 'class': 'sc-extras' }, extras.map(function (box, i) {
@@ -147,22 +170,28 @@
       }
     }
 
+    var color = script.getAttribute('data-color');
+    if (color) form.style.setProperty('--accent', color);
+
     form.addEventListener('input', update);
     form.addEventListener('submit', function (e) { e.preventDefault(); });
-    host.appendChild(form);
+    root.appendChild(form);
     update();
   }
 
-  var host = el('div');
+  // Shadow DOM: стили сайта не ломают виджет, а наши не лезут на сайт
+  var host = el('div', { 'class': 'sign-calc' });
   script.parentNode.insertBefore(host, script.nextSibling);
+  var shadow = host.attachShadow({ mode: 'open' });
+  shadow.appendChild(el('style', { text: CSS }));
 
   fetch(script.getAttribute('data-prices') || base + 'prices.json')
     .then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();
     })
-    .then(function (prices) { build(host, prices); })
+    .then(function (prices) { build(shadow, prices); })
     .catch(function () {
-      host.textContent = 'Не получилось загрузить прайс, попробуйте обновить страницу';
+      shadow.appendChild(el('div', { 'class': 'sc', text: 'Не получилось загрузить прайс, попробуйте обновить страницу' }));
     });
 })(typeof window !== 'undefined' ? window : globalThis);
