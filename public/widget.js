@@ -107,6 +107,10 @@
     return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
   }
 
+  function area(m2) {
+    return String(Math.round(m2 * 100) / 100).replace('.', ',');
+  }
+
   function field(label, input) {
     return el('label', { 'class': 'sc-field' }, [el('span', { text: label }), input]);
   }
@@ -162,11 +166,18 @@
         lighting: lighting.value,
         extras: extras.filter(function (b) { return b.checked; }).map(function (b) { return b.value; })
       };
+      price.textContent = '';
       try {
         var r = calcRange(prices, order);
-        price.textContent = 'от ' + money(r.min) + ' до ' + money(r.max) + ' ' + prices.currency;
+        var note = 'площадь ' + area(r.area) + ' м²';
+        if (r.billed_area > r.area) note += ', считаем как ' + area(r.billed_area) + ' м² (минимальный заказ)';
+        price.className = 'sc-price';
+        price.appendChild(el('span', { text: 'Примерно' }));
+        price.appendChild(el('b', { text: 'от ' + money(r.min) + ' до ' + money(r.max) + ' ' + prices.currency }));
+        price.appendChild(el('small', { text: note }));
       } catch (e) {
-        price.textContent = e.message;
+        price.className = 'sc-price sc-bad';
+        price.appendChild(el('b', { text: e.message }));
       }
     }
 
