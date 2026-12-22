@@ -110,7 +110,22 @@
       price
     ]);
 
+    // Подсветку, которую для материала не делают, не прячем, а гасим:
+    // так видно, что она вообще есть.
+    function syncLighting() {
+      var currentOk = false;
+      var firstOk = null;
+      prices.lighting.forEach(function (light, i) {
+        var ok = lightFits(light, material.value);
+        lighting.options[i].disabled = !ok;
+        if (ok && firstOk === null) firstOk = light.id;
+        if (light.id === lighting.value) currentOk = ok;
+      });
+      if (!currentOk && firstOk !== null) lighting.value = firstOk;
+    }
+
     function update() {
+      syncLighting();
       var order = {
         width: Number(width.value),
         height: Number(height.value),
