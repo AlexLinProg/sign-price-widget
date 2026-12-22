@@ -80,7 +80,7 @@
   }
 
   function money(n) {
-    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
   }
 
   function field(label, input) {
