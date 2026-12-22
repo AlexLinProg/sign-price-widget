@@ -100,6 +100,9 @@
     var material = select('material', prices.materials);
     var lighting = select('lighting', prices.lighting);
     var price = el('div', { 'class': 'sc-price' });
+    var extras = (prices.extras || []).map(function (x) {
+      return el('input', { type: 'checkbox', name: 'extras', value: x.id });
+    });
 
     var form = el('form', { 'class': 'sc' }, [
       el('div', { 'class': 'sc-title', text: 'Сколько будет стоить вывеска' }),
@@ -107,6 +110,9 @@
       field('Высота, см', height),
       field('Материал', material),
       field('Подсветка', lighting),
+      extras.length ? el('div', { 'class': 'sc-extras' }, extras.map(function (box, i) {
+        return el('label', { 'class': 'sc-check' }, [box, el('span', { text: prices.extras[i].name })]);
+      })) : null,
       price
     ]);
 
@@ -130,7 +136,8 @@
         width: Number(width.value),
         height: Number(height.value),
         material: material.value,
-        lighting: lighting.value
+        lighting: lighting.value,
+        extras: extras.filter(function (b) { return b.checked; }).map(function (b) { return b.value; })
       };
       try {
         var r = calcRange(prices, order);
