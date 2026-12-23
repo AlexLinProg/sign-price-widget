@@ -68,6 +68,7 @@
 
   var script = document.currentScript;
   var base = script && script.src ? script.src.replace(/[^/]*$/, '') : '';
+  var endpoint = script.getAttribute('data-endpoint') || base + 'api/lead';
 
   var CSS = [
     ':host { all: initial; display: block; }',
@@ -95,6 +96,8 @@
     '.sc-lead { display: grid; gap: 10px; padding-top: 4px; border-top: 1px solid #eee; }',
     '.sc-lead textarea { min-height: 64px; resize: vertical; }',
     '.sc-check a { color: var(--accent); }',
+    '.sc-status { font-size: 14px; }',
+    '.sc-status.sc-bad { color: #b00020; }',
     '.sc-trap { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }'
   ].join('\n');
 
@@ -155,13 +158,17 @@
       consentText.appendChild(el('a', { href: policy, target: '_blank', rel: 'noopener', text: 'персональных данных' }));
     }
 
+    var send = el('button', { type: 'submit', text: 'Отправить заявку' });
+    var status = el('div', { 'class': 'sc-status', role: 'status' });
+    var lastOrder = null;
+
     var lead = el('div', { 'class': 'sc-lead', hidden: '' }, [
       field('Как к вам обращаться', name),
       field('Телефон или Telegram', contact),
       field('Комментарий', comment),
       el('label', { 'class': 'sc-check' }, [consent, consentText]),
       trap,
-      el('button', { type: 'submit', text: 'Отправить заявку' })
+      send
     ]);
     var openLead = el('button', { type: 'button', text: 'Оставить заявку' });
     openLead.addEventListener('click', function () {
@@ -180,7 +187,8 @@
       })) : null,
       price,
       openLead,
-      lead
+      lead,
+      status
     ]);
 
     // Подсветку, которую для материала не делают, не прячем, а гасим:
@@ -207,8 +215,10 @@
         extras: extras.filter(function (b) { return b.checked; }).map(function (b) { return b.value; })
       };
       price.textContent = '';
+      lastOrder = null;
       try {
         var r = calcRange(prices, order);
+        lastOrder = order;
         var note = 'площадь ' + area(r.area) + ' м²';
         if (r.billed_area > r.area) note += ', считаем как ' + area(r.billed_area) + ' м² (минимальный заказ)';
         price.className = 'sc-price';
@@ -225,7 +235,47 @@
     if (color) form.style.setProperty('--accent', color);
 
     form.addEventListener('input', update);
-    form.addEventListener('submit', function (e) { e.preventDefault(); });
+    function say(text, bad) {
+      status.textContent = text;
+      status.className = bad ? 'sc-status sc-bad' : 'sc-status';
+    }
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (!lastOrder) {
+        say('Сначала поправьте размеры или материал', true);
+        return;
+      }
+      send.disabled = true;
+      say('Отправляю...');
+      fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          order: lastOrder,
+          name: name.value.trim(),
+          contact: contact.value.trim(),
+          comment: comment.value.trim(),
+          consent: consent.checked,
+          website: trap.value,
+          page: location.href
+        })
+      })
+        .then(function (r) {
+          return r.json().then(function (data) {
+            if (!r.ok) throw new Error(data.error || 'Ошибка ' + r.status);
+            return data;
+          });
+        })
+        .then(function (data) {
+          lead.hidden = true;
+          say('Заявка №' + data.id + ' отправлена, менеджер скоро свяжется');
+        })
+        .catch(function (err) {
+          send.disabled = false;
+          say(err.message, true);
+        });
+    });
     root.appendChild(form);
     update();
   }
