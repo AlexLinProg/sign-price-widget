@@ -90,7 +90,12 @@
     '.sc-price.sc-bad b { font-size: 15px; color: #b00020; }',
     '.sc button { font: inherit; font-weight: 600; padding: 10px 14px; border: 0; border-radius: 8px;',
     '  background: var(--accent); color: #fff; cursor: pointer; }',
-    '.sc button:disabled { opacity: .6; cursor: default; }'
+    '.sc button:disabled { opacity: .6; cursor: default; }',
+    '.sc [hidden] { display: none !important; }',
+    '.sc-lead { display: grid; gap: 10px; padding-top: 4px; border-top: 1px solid #eee; }',
+    '.sc-lead textarea { min-height: 64px; resize: vertical; }',
+    '.sc-check a { color: var(--accent); }',
+    '.sc-trap { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }'
   ].join('\n');
 
   function el(tag, attrs, children) {
@@ -132,6 +137,39 @@
       return el('input', { type: 'checkbox', name: 'extras', value: x.id });
     });
 
+    var name = el('input', { type: 'text', name: 'name', maxlength: 80, autocomplete: 'name' });
+    var contact = el('input', {
+      type: 'text', name: 'contact', maxlength: 100, required: '', autocomplete: 'tel',
+      placeholder: '+7 ... или @username'
+    });
+    var comment = el('textarea', { name: 'comment', maxlength: 1000, placeholder: 'Текст на вывеске, адрес, сроки' });
+    var consent = el('input', { type: 'checkbox', name: 'consent', required: '' });
+    // поле-ловушка: человек его не видит, а бот заполнит
+    var trap = el('input', {
+      type: 'text', name: 'website', tabindex: '-1', autocomplete: 'off', 'aria-hidden': 'true', 'class': 'sc-trap'
+    });
+    var policy = script.getAttribute('data-policy');
+    var consentText = el('span', { text: 'Согласен на обработку персональных данных' });
+    if (policy) {
+      consentText.textContent = 'Согласен на обработку ';
+      consentText.appendChild(el('a', { href: policy, target: '_blank', rel: 'noopener', text: 'персональных данных' }));
+    }
+
+    var lead = el('div', { 'class': 'sc-lead', hidden: '' }, [
+      field('Как к вам обращаться', name),
+      field('Телефон или Telegram', contact),
+      field('Комментарий', comment),
+      el('label', { 'class': 'sc-check' }, [consent, consentText]),
+      trap,
+      el('button', { type: 'submit', text: 'Отправить заявку' })
+    ]);
+    var openLead = el('button', { type: 'button', text: 'Оставить заявку' });
+    openLead.addEventListener('click', function () {
+      lead.hidden = false;
+      openLead.hidden = true;
+      name.focus();
+    });
+
     var form = el('form', { 'class': 'sc' }, [
       el('div', { 'class': 'sc-title', text: 'Сколько будет стоить вывеска' }),
       el('div', { 'class': 'sc-size' }, [field('Ширина, см', width), field('Высота, см', height)]),
@@ -140,7 +178,9 @@
       extras.length ? el('div', { 'class': 'sc-extras' }, extras.map(function (box, i) {
         return el('label', { 'class': 'sc-check' }, [box, el('span', { text: prices.extras[i].name })]);
       })) : null,
-      price
+      price,
+      openLead,
+      lead
     ]);
 
     // Подсветку, которую для материала не делают, не прячем, а гасим:
