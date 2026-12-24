@@ -1,9 +1,14 @@
+import json
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from .leads import LeadError, LeadStore, clean_lead
+from .pricing import load_prices
+
 ROOT = Path(__file__).resolve().parent.parent
 PUBLIC = ROOT / "public"
+MAX_BODY = 10_000
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -15,9 +20,48 @@ class Handler(SimpleHTTPRequestHandler):
         ".html": "text/html; charset=utf-8",
     }
 
+    def __init__(self, *args, store, **kwargs):
+        self.store = store
+        super().__init__(*args, **kwargs)
 
-def make_server(host="127.0.0.1", port=8000):
-    return ThreadingHTTPServer((host, port), partial(Handler, directory=str(PUBLIC)))
+    def send_json(self, status, data):
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        if self.path != "/api/lead":
+            self.send_json(404, {"error": "Нет такого адреса"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = -1
+        if not 0 < length <= MAX_BODY:
+            self.send_json(413, {"error": "Слишком большая заявка"})
+            return
+        try:
+            data = json.loads(self.rfile.read(length))
+        except (ValueError, UnicodeDecodeError):
+            self.send_json(400, {"error": "Не получилось прочитать заявку"})
+            return
+
+        # прайс читаем на каждую заявку: поправил файл, и сервер сразу считает по-новому
+        try:
+            lead = clean_lead(data, load_prices())
+        except LeadError as e:
+            self.send_json(400, {"error": str(e)})
+            return
+        lead = self.store.add(lead)
+        self.send_json(200, {"id": lead["id"]})
+
+
+def make_server(host="127.0.0.1", port=8000, leads_file=ROOT / "leads.jsonl"):
+    handler = partial(Handler, directory=str(PUBLIC), store=LeadStore(leads_file))
+    return ThreadingHTTPServer((host, port), handler)
 
 
 if __name__ == "__main__":
