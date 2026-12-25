@@ -1,9 +1,12 @@
 import json
+import logging
+import os
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from .leads import LeadError, LeadStore, clean_lead
+from .notify import TelegramNotifier
 from .pricing import load_prices
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -20,8 +23,9 @@ class Handler(SimpleHTTPRequestHandler):
         ".html": "text/html; charset=utf-8",
     }
 
-    def __init__(self, *args, store, **kwargs):
+    def __init__(self, *args, store, notifier=None, **kwargs):
         self.store = store
+        self.notifier = notifier
         super().__init__(*args, **kwargs)
 
     def send_json(self, status, data):
@@ -56,16 +60,24 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_json(400, {"error": str(e)})
             return
         lead = self.store.add(lead)
+        if self.notifier:
+            self.notifier.send(lead)
         self.send_json(200, {"id": lead["id"]})
 
 
-def make_server(host="127.0.0.1", port=8000, leads_file=ROOT / "leads.jsonl"):
-    handler = partial(Handler, directory=str(PUBLIC), store=LeadStore(leads_file))
+def make_server(host="127.0.0.1", port=8000, leads_file=ROOT / "leads.jsonl", notifier=None):
+    handler = partial(Handler, directory=str(PUBLIC), store=LeadStore(leads_file), notifier=notifier)
     return ThreadingHTTPServer((host, port), handler)
 
 
 if __name__ == "__main__":
-    server = make_server()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    notifier = None
+    if os.environ.get("TG_TOKEN") and os.environ.get("TG_CHAT_ID"):
+        notifier = TelegramNotifier(os.environ["TG_TOKEN"], os.environ["TG_CHAT_ID"])
+    else:
+        print("TG_TOKEN не задан, заявки только в leads.jsonl")
+    server = make_server(notifier=notifier)
     print("Демо: http://127.0.0.1:8000/demo.html")
     try:
         server.serve_forever()
