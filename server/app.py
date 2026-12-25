@@ -1,15 +1,13 @@
 import json
 import logging
-import os
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 
+from .config import ROOT, load_config
 from .leads import LeadError, LeadStore, clean_lead
 from .notify import TelegramNotifier
 from .pricing import load_prices
 
-ROOT = Path(__file__).resolve().parent.parent
 PUBLIC = ROOT / "public"
 MAX_BODY = 10_000
 
@@ -70,16 +68,21 @@ def make_server(host="127.0.0.1", port=8000, leads_file=ROOT / "leads.jsonl", no
     return ThreadingHTTPServer((host, port), handler)
 
 
-if __name__ == "__main__":
+def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    cfg = load_config()
     notifier = None
-    if os.environ.get("TG_TOKEN") and os.environ.get("TG_CHAT_ID"):
-        notifier = TelegramNotifier(os.environ["TG_TOKEN"], os.environ["TG_CHAT_ID"])
+    if cfg["tg_token"] and cfg["tg_chat_id"]:
+        notifier = TelegramNotifier(cfg["tg_token"], cfg["tg_chat_id"])
     else:
-        print("TG_TOKEN не задан, заявки только в leads.jsonl")
-    server = make_server(notifier=notifier)
-    print("Демо: http://127.0.0.1:8000/demo.html")
+        print("Telegram не настроен, заявки только в", cfg["leads_file"])
+    server = make_server(cfg["host"], cfg["port"], cfg["leads_file"], notifier)
+    print(f"Демо: http://{cfg['host']}:{cfg['port']}/demo.html")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
+
+
+if __name__ == "__main__":
+    main()
