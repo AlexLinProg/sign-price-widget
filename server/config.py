@@ -32,4 +32,5 @@ def load_config(env_file=ROOT / ".env"):
         "leads_file": leads,
         "tg_token": env.get("TG_TOKEN") or "",
         "tg_chat_id": env.get("TG_CHAT_ID") or "",
+        "allowed_origins": [o.strip().rstrip("/") for o in (env.get("ALLOWED_ORIGINS") or "").split(",") if o.strip()],
     }
