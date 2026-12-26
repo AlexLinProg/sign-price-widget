@@ -6,11 +6,13 @@ from urllib.parse import urlsplit
 
 from .config import ROOT, load_config
 from .leads import LeadError, LeadStore, clean_lead
+from .limits import RateLimit
 from .notify import TelegramNotifier
 from .pricing import load_prices
 
 PUBLIC = ROOT / "public"
 MAX_BODY = 10_000
+log = logging.getLogger("sign-calc")
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -22,11 +24,19 @@ class Handler(SimpleHTTPRequestHandler):
         ".html": "text/html; charset=utf-8",
     }
 
-    def __init__(self, *args, store, notifier=None, allowed_origins=(), **kwargs):
+    def __init__(self, *args, store, limiter, notifier=None, allowed_origins=(), trust_proxy=False, **kwargs):
         self.store = store
+        self.limiter = limiter
         self.notifier = notifier
         self.allowed_origins = allowed_origins
+        self.trust_proxy = trust_proxy
         super().__init__(*args, **kwargs)
+
+    def client_ip(self):
+        # за nginx настоящий адрес только в заголовке, иначе все заявки будут "с одного IP"
+        if self.trust_proxy and self.headers.get("X-Real-IP"):
+            return self.headers["X-Real-IP"].strip()
+        return self.client_address[0]
 
     def origin_ok(self):
         origin = self.headers.get("Origin")
@@ -85,11 +95,20 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_json(400, {"error": "Не получилось прочитать заявку"})
             return
 
+        # ловушка заполнена - это бот. Отвечаем как будто всё ок, пусть не ищет обход
+        if isinstance(data, dict) and data.get("website"):
+            log.info("Бот в ловушке, IP %s", self.client_ip())
+            self.send_json(200, {"id": 0})
+            return
+
         # прайс читаем на каждую заявку: поправил файл, и сервер сразу считает по-новому
         try:
             lead = clean_lead(data, load_prices())
         except LeadError as e:
             self.send_json(400, {"error": str(e)})
+            return
+        if not self.limiter.allow(self.client_ip()):
+            self.send_json(429, {"error": "Слишком много заявок подряд, попробуйте чуть позже или позвоните нам"})
             return
         lead = self.store.add(lead)
         if self.notifier:
@@ -97,13 +116,23 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_json(200, {"id": lead["id"]})
 
 
-def make_server(host="127.0.0.1", port=8000, leads_file=ROOT / "leads.jsonl", notifier=None, allowed_origins=()):
+def make_server(
+    host="127.0.0.1",
+    port=8000,
+    leads_file=ROOT / "leads.jsonl",
+    notifier=None,
+    allowed_origins=(),
+    trust_proxy=False,
+    limiter=None,
+):
     handler = partial(
         Handler,
         directory=str(PUBLIC),
         store=LeadStore(leads_file),
+        limiter=limiter or RateLimit(),
         notifier=notifier,
         allowed_origins=tuple(allowed_origins),
+        trust_proxy=trust_proxy,
     )
     return ThreadingHTTPServer((host, port), handler)
 
@@ -116,7 +145,14 @@ def main():
         notifier = TelegramNotifier(cfg["tg_token"], cfg["tg_chat_id"])
     else:
         print("Telegram не настроен, заявки только в", cfg["leads_file"])
-    server = make_server(cfg["host"], cfg["port"], cfg["leads_file"], notifier, cfg["allowed_origins"])
+    server = make_server(
+        cfg["host"],
+        cfg["port"],
+        cfg["leads_file"],
+        notifier,
+        cfg["allowed_origins"],
+        cfg["trust_proxy"],
+    )
     print(f"Демо: http://{cfg['host']}:{cfg['port']}/demo.html")
     try:
         server.serve_forever()
