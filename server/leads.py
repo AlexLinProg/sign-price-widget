@@ -9,15 +9,25 @@ class LeadError(ValueError):
     pass
 
 
+# эти тексты видит покупатель под формой, поэтому по-человечески, а не "поле contact"
+LABELS = {
+    "name": "имя",
+    "contact": "телефон или Telegram",
+    "comment": "комментарий",
+    "page": "адрес страницы",
+}
+
+
 def _text(data, key, limit, required=False):
+    label = LABELS.get(key, key)
     value = data.get(key) or ""
     if not isinstance(value, str):
-        raise LeadError(f"Поле {key} должно быть текстом")
+        raise LeadError(f"Не получилось прочитать поле «{label}», обновите страницу")
     value = value.strip()
     if required and not value:
         raise LeadError("Оставьте телефон или Telegram, чтобы менеджер мог ответить")
     if len(value) > limit:
-        raise LeadError(f"Слишком длинное поле {key}")
+        raise LeadError(f"Слишком много текста в поле «{label}», можно до {limit} символов")
     return value
 
 
