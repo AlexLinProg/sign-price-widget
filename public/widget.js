@@ -262,18 +262,20 @@
         })
       })
         .then(function (r) {
-          return r.json().then(function (data) {
-            if (!r.ok) throw new Error(data.error || 'Ошибка ' + r.status);
+          // если сервер лёг, nginx отдаст html-страницу ошибки, а не json
+          return r.json().catch(function () { return {}; }).then(function (data) {
+            if (!r.ok) throw new Error(data.error || 'Сервер не принял заявку (' + r.status + '), попробуйте позже или позвоните нам');
             return data;
           });
         })
         .then(function (data) {
           lead.hidden = true;
-          say('Заявка №' + data.id + ' отправлена, менеджер скоро свяжется');
+          say((data.id ? 'Заявка №' + data.id : 'Заявка') + ' отправлена, менеджер скоро свяжется');
         })
         .catch(function (err) {
           send.disabled = false;
-          say(err.message, true);
+          // fetch падает с TypeError, когда нет сети или сервер недоступен
+          say(err instanceof TypeError ? 'Не получилось отправить, проверьте интернет и попробуйте ещё раз' : err.message, true);
         });
     });
     root.appendChild(form);
