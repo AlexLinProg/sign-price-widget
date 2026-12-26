@@ -79,7 +79,8 @@
     '.sc-title { font-size: 18px; font-weight: 600; }',
     '.sc-size { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }',
     '.sc-field { display: grid; gap: 4px; font-size: 13px; color: #555; }',
-    '.sc input, .sc select, .sc textarea { font: inherit; color: #222; width: 100%; padding: 8px 10px;',
+    // 16px, иначе safari на айфоне зумит страницу при тапе в поле
+    '.sc input, .sc select, .sc textarea { font: inherit; font-size: 16px; color: #222; width: 100%; padding: 8px 10px;',
     '  border: 1px solid #ccc; border-radius: 8px; background: #fff; }',
     '.sc input:focus, .sc select:focus, .sc textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }',
     '.sc-extras { display: grid; gap: 6px; }',
